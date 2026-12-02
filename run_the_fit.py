@@ -231,7 +231,7 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
     intensity_label = 'Intensity\n[1/(s cm² sr MeV)]'
     energy_label = 'Energy [MeV]'
     peak_info = f"{fit_to} spectrum"
-    legend_title = 'Electrons'
+    legend_title = ''
     data_product = 'l2'
 
 
@@ -632,7 +632,7 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
         energy, flux, energy_err_local, flux_err_local, label = fit_map[fit_type]
         plot_title = f'Solar Orbiter {distance} {label}'
         
-        fitting.MAKE_THE_FIT(energy, flux,energy_err_local[1],flux_err_local,ax, direction=direction, e_min=e_min, e_max=e_max,
+        fitting.MAKE_THE_FIT(energy, flux, energy_err_local[1],flux_err_local,ax, direction=direction, e_min=e_min, e_max=e_max,
         which_fit='single' if fit_type == 'het' else which_fit, g1_guess=g1_guess, g2_guess=g2_guess, g3_guess=g3_guess,
         alpha_guess=alpha_guess, beta_guess=beta_guess, break_low_guess=break_guess_low, break_high_guess=break_guess_high,
         cut_guess=cut_guess, I0_guess=I0_guess, E_0 = E_0, exponent_guess=exponent_guess, use_random=use_random, iterations=iterations,
@@ -657,27 +657,28 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
             plot_errorbar(spec_energy_first_het, spec_flux_first_het, flux_err_first_het, energy_err_first_het,
                         color='black', label='First HET channel')
 
-    if not do_not_plot_bad_channels:
+    if do_not_plot_bad_channels:
         plot_errorbar(spec_energy_c, spec_flux_c, flux_err_c, energy_err_c,
                     color='gray',
                     label='Excluded from the fit' if make_fit else 'Non-significant channels')
 
 
     # Background 
-    if step:
-        plot_errorbar(spec_energy_step, step_data['Background_flux'],
-                    step_data['Bg_electron_uncertainty'], energy_err_step,
-                    color='darkorange', alpha=0.3)
+    if not ignore_bg:
+        if step:
+            plot_errorbar(spec_energy_step, step_data['Background_flux'],
+                        step_data['Bg_electron_uncertainty'], energy_err_step,
+                        color='darkorange', alpha=0.3)
 
-    if ept:
-        plot_errorbar(spec_energy_ept, ept_data['Background_flux'],
-                    ept_data['Bg_electron_uncertainty'], energy_err_ept,
-                    color=color[direction], alpha=0.3)
+        if ept:
+            plot_errorbar(spec_energy_ept, ept_data['Background_flux'],
+                        ept_data['Bg_electron_uncertainty'], energy_err_ept,
+                        color=color[direction], alpha=0.3)
 
-    if het:
-        plot_errorbar(spec_energy_het, het_data['Background_flux'],
-                    het_data['Bg_electron_uncertainty'], energy_err_het,
-                    color='maroon', alpha=0.3)
+        if het:
+            plot_errorbar(spec_energy_het, het_data['Background_flux'],
+                        het_data['Bg_electron_uncertainty'], energy_err_het,
+                        color='maroon', alpha=0.3)
 
 
 
@@ -717,20 +718,34 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
     # ------- AXIS - LABELS - LEGEND -------
 
     step_energy_range = [0.004323343613, 0.07803193193]
+    ept_energy_range = [0.033263147, 0.454303]
     het_energy_range = [0.6859485403, 10.62300288]
 
-    e_range_min = step_energy_range[0]
-    e_range_max = het_energy_range[1]
+    if step and het:
+        e_range_min = step_energy_range[0]
+        e_range_max = het_energy_range[1]
+    elif (not step) and ept and het:
+        e_range_min = ept_energy_range[0]
+        e_range_max = het_energy_range[1]
+    elif (not step) and (not het) and ept:
+        e_range_min = ept_energy_range[0]
+        e_range_max = ept_energy_range[1]
+    elif (not ept) and (not het) and step:
+        e_range_min = step_energy_range[0]
+        e_range_max = step_energy_range[1]
+    elif (not step) and (not ept) and het:
+        e_range_min = het_energy_range[0]
+        e_range_max = het_energy_range[1]
 
-    if do_not_plot_bad_channels:
-        e_range_max = spec_energy[-1]
+    #if do_not_plot_bad_channels:
+    #    e_range_max = spec_energy[-1]
 
     # Log axes
     ax.set_xscale('log')
     ax.set_yscale('log')
 
     ax.set_xlim(
-        e_range_min / 2,
+        e_range_min * 0.7,
         e_range_max * 1.5
     )
 

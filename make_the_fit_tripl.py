@@ -1854,10 +1854,9 @@ def MAKE_THE_FIT(
 
         gamma1_err = errors[1]
 
+        ax.plot([], [], " ", 
+                            label="Single pl")
         if detailed_legend:
-
-            ax.plot([], [], " ", 
-                    label="Single pl")
 
             ax.plot([], [], " ",
                 label=(
@@ -1965,10 +1964,10 @@ def MAKE_THE_FIT(
 
         fit_plot[fit_plot == 0] = np.nan
 
-        if detailed_legend:
+        ax.plot([], [], " ",
+                    label="Double pl")
 
-            ax.plot([], [], " ",
-                    label="Broken pl")
+        if detailed_legend:
 
             ax.plot([], [], " ",
                 label=(
@@ -2054,11 +2053,12 @@ def MAKE_THE_FIT(
 
         fit_plot[fit_plot == 0] = np.nan
 
-        if detailed_legend:
 
-            ax.plot([], [], " ",
+        ax.plot([], [], " ",
                 label="Single pl + exp cutoff",
                 )
+
+        if detailed_legend:
 
             ax.plot([], [], " ",
                 label=(
@@ -2091,6 +2091,9 @@ def MAKE_THE_FIT(
                 f"{gamma1:.2f}"
                 r"$\pm$"
                 f"{gamma1_err:.2f}"
+                "\n"
+                r"$\mathregular{exponent =}$"
+                f"{exponent:.2f}"
             ),
             )
 
@@ -2174,12 +2177,13 @@ def MAKE_THE_FIT(
 
         fit_plot[fit_plot == 0] = np.nan
 
+        ax.plot([], [], " ",
+                        label="Broken pl + exp cutoff",
+                        )
+
+
         if detailed_legend:
-
-            ax.plot([], [], " ",
-                label="Broken pl + exp cutoff",
-                )
-
+            
             ax.plot([], [], " ",
                 label=(
                     "exponent: "
@@ -2219,6 +2223,9 @@ def MAKE_THE_FIT(
                 "\n"
                 r"$\mathregular{\alpha=}$"
                 f"{alpha:.2f}"
+                "\n"
+                r"$\mathregular{exponent =}$"
+                f"{exponent:.2f}"
             ),
             )
 
@@ -2360,10 +2367,9 @@ def MAKE_THE_FIT(
 
         fit_plot[fit_plot == 0] = np.nan
 
+        ax.plot([], [], " ", label="Triple pl",
+            )
         if detailed_legend:
-
-            ax.plot([], [], " ", label="Triple pl",
-                )
 
             ax.plot([], [], " ",
                 label=(
