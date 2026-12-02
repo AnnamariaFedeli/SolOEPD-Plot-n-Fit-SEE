@@ -631,8 +631,13 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
 
         energy, flux, energy_err_local, flux_err_local, label = fit_map[fit_type]
         plot_title = f'Solar Orbiter {distance} {label}'
+
+        # Energy uncertainty for the fit: standard deviation of a uniform
+        # distribution over the full channel, (low + high) / sqrt(12).
+        e_sigma = (np.asarray(energy_err_local[0])
+                   + np.asarray(energy_err_local[1])) / np.sqrt(12)
         
-        fitting.MAKE_THE_FIT(energy, flux, energy_err_local[1],flux_err_local,ax, direction=direction, e_min=e_min, e_max=e_max,
+        fit = fitting.MAKE_THE_FIT(energy, flux, e_sigma, flux_err_local,ax, direction=direction, e_min=e_min, e_max=e_max,
         which_fit='single' if fit_type == 'het' else which_fit, g1_guess=g1_guess, g2_guess=g2_guess, g3_guess=g3_guess,
         alpha_guess=alpha_guess, beta_guess=beta_guess, break_low_guess=break_guess_low, break_high_guess=break_guess_high,
         cut_guess=cut_guess, I0_guess=I0_guess, E_0 = E_0, exponent_guess=exponent_guess, use_random=use_random, iterations=iterations,
@@ -914,3 +919,5 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
 
     plt.show()
 
+
+    return f, ax, fit
