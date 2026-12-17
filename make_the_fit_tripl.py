@@ -6,7 +6,6 @@ import odrpack_functions as pl_fit
 from scipy.stats import t as studentt
 import pickle
 
-
 def closest_values(array, value):
     """Find the values closest to a given value.
 
@@ -91,12 +90,17 @@ def _break_energy_interval(spec_e, e_err, break_energy):
 #         "Physically valid" = _is_physical (breaks/cut-offs inside the
 #         data, correct ordering, enough separation, alpha/beta != 0).
 #
-# Step 2 (only in "best" modes): compare the best fit of each candidate
-#         model with ``criterion``:
-#           "bic"    -> chi^2 + k ln(n), penalises extra parameters.
-#                       Only meaningful if sum_square is a true chi^2
-#                       (fit weighted with 1/sigma^2).
-#           "redchi" -> lowest reduced chi^2 (old behaviour).
+## Step 2 (only in "best" modes): compare the best fit of each candidate
+#         model with ``criterion`` (lowest wins):
+#           "bic"    -> chi^2 + k ln(n). Strongest penalty for n >= 8.
+#           "aic"    -> chi^2 + 2k. Weaker penalty, favours more
+#                       complex models.
+#           "aicc"   -> AIC + 2k(k+1)/(n-k-1). Small-sample AIC,
+#                       recommended over "aic" for typical spectra.
+#           "redchi" -> lowest reduced chi^2 (old behaviour, no
+#                       explicit penalty).
+#         bic/aic/aicc are only meaningful if sum_square is a true
+#         chi^2 (fit weighted with 1/sigma^2).
 #
 # Fallback: a simpler mode is used ONLY if no starting point of the
 # requested mode gave a valid fit (see FALLBACK).
@@ -141,26 +145,70 @@ def compute_bic(result):
     k = len(result.beta)
     return result.sum_square + k * np.log(n)
 
+def compute_aic(result):
+    """Akaike Information Criterion for an odrpack result.
+
+    AIC = chi^2 + 2k
+
+    chi^2 is ``result.sum_square``, k the number of fitted parameters.
+    Penalises extra parameters less than the BIC (2 vs ln(n) per
+    parameter), so it favours more complex models when n >= 8.
+
+    Same assumption as compute_bic: the fit is weighted with 1/sigma^2,
+    so that sum_square is a true chi-squared. Only differences between
+    models fitted to the same data are meaningful; lower is better.
+    """
+    k = len(result.beta)
+    return result.sum_square + 2 * k
+
+
+def compute_aicc(result):
+    """Small-sample corrected AIC.
+
+    AICc = AIC + 2k(k+1) / (n - k - 1)
+
+    Recommended over the plain AIC when n is not much larger than k
+    (rule of thumb: n/k < 40), which is the usual case for spectra.
+    Converges to the AIC for large n.
+
+    For n <= k + 1 the correction is undefined; inf is returned so that
+    the model can never win the comparison. (The N_PARAMS guard only
+    ensures n > k, so n = k + 1 can still reach this function.)
+    """
+    n = result.yest.size
+    k = len(result.beta)
+    if n - k - 1 <= 0:
+        return np.inf
+    return compute_aic(result) + 2 * k * (k + 1) / (n - k - 1)
+
 
 SELECTION_CRITERIA = {
     "bic": compute_bic,
+    "aic": compute_aic,
+    "aicc": compute_aicc,
     "redchi": lambda r: r.res_var,
 }
 
 
 def select_fit(which_fit, starts, spec_e, spec_flux, e_err, flux_err,
                E_0, maxit, emin, emax, criterion="bic"):
-    """Return (model name, ODR result) for the requested fit mode.
+    """Return (model name, ODR result, compared models) for the
+    requested fit mode.
 
     - Single-model modes ("triple", "double_cut", "cut", "double",
       "single"): best fit of that model by reduced chi-squared.
     - "best" modes ("best", "best_sd", "best_cd"): best fit of each
       candidate model, then the model with the lowest ``criterion``
-      ("bic" or "redchi").
+      ("bic", "aic", "aicc" or "redchi").
     - Falls back to a simpler mode (FALLBACK) only if the requested mode
       gives no converged, physically valid fit at all.
 
-    Returns (None, None) if nothing could be fitted.
+    ``compared models`` is the list of models that entered a comparison
+    (only models with a valid fit). It is empty if the result came from
+    a single-model mode. A "best" mode reached through the fallback
+    (e.g. triple -> double_cut -> best_cd) also counts as a comparison.
+
+    Returns (None, None, []) if nothing could be fitted.
     """
     if criterion not in SELECTION_CRITERIA:
         raise ValueError(f"Unknown criterion '{criterion}'.")
@@ -181,17 +229,20 @@ def select_fit(which_fit, starts, spec_e, spec_flux, e_err, flux_err,
                 if result is not None:
                     best_per_model[model] = result
             if best_per_model:
+                for m, r in best_per_model.items():
+                    print(f"{m:10s} k={len(r.beta)} chi2={r.sum_square:8.3g} "
+                          f"redchi={r.res_var:6.3g} BIC={compute_bic(r):8.3g} "
+                          f"AIC={compute_aic(r):8.3g} AICc={compute_aicc(r):8.3g}")
                 winner = min(best_per_model,
                              key=lambda m: score(best_per_model[m]))
-                return winner, best_per_model[winner]
+                return winner, best_per_model[winner], list(best_per_model)
         else:
             result = best_fit_of_model(mode, starts, **fit_kwargs)
             if result is not None:
-                return mode, result
+                return mode, result, []
         mode = FALLBACK[mode]
 
-    return None, None
-
+    return None, None, []
 def _physical_limits(spec_e, e_min, e_max):
     """Energy range in which fitted breaks/cut-offs are accepted.
 
@@ -684,8 +735,10 @@ def MAKE_THE_FIT(
         CSV file (sep=";") with the reported parameters.
     detailed_legend : bool
         Add chi^2, I_0 and exponent to the legend.
-    criterion : {"bic", "redchi"}
-        Model comparison in "best" modes.
+    criterion : {"bic", "aic", "aicc", "redchi"}
+        Model comparison in "best" modes (lowest wins). See the header
+        comment above CANDIDATES. All three information criteria are
+        stored in the CSV regardless of the choice.
 
     Returns
     -------
@@ -865,7 +918,7 @@ def MAKE_THE_FIT(
 
     emin_phys, emax_phys = _physical_limits(spec_e, e_min_user, e_max_user)
 
-    which_fit_final, result_final = select_fit(
+    which_fit_final, result_final, compared_models = select_fit(
         which_fit,
         starts,
         spec_e,
@@ -876,7 +929,7 @@ def MAKE_THE_FIT(
         maxit=maxit,
         emin=emin_phys,
         emax=emax_phys,
-        criterion = criterion
+        criterion=criterion,
         )
 
     # ========================================================================
@@ -891,9 +944,23 @@ def MAKE_THE_FIT(
     result = result_final
 
     result_dataframe = _make_result_dataframe(which_fit_final)
-    result_dataframe["Selection criterion"] = criterion
-    result_dataframe["BIC"] = compute_bic(result_final)
 
+    # Requested mode vs. final model: if they differ in a single-model
+    # mode, the fallback chain was used.
+    result_dataframe["Requested fit"] = which_fit
+
+    # Models that entered a comparison (empty = no comparison).
+    # The criterion is only stored if it actually decided between at
+    # least two models.
+    result_dataframe["Models compared"] = ", ".join(compared_models)
+    result_dataframe["Selection criterion"] = (
+        criterion if len(compared_models) >= 2 else None)
+
+    result_dataframe["N points"] = result_final.yest.size
+    result_dataframe["N params"] = len(result_final.beta)
+    result_dataframe["BIC"] = compute_bic(result_final)
+    result_dataframe["AIC"] = compute_aic(result_final)
+    result_dataframe["AICc"] = compute_aicc(result_final)
     # ========================================================================
     # 7. SINGLE RESULT
     # ========================================================================
