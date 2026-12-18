@@ -253,7 +253,7 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
     step_shift_factor = shift_factor
 
     base_name = f"{path}{date_string}"
-    all_file = f"{base_name}-all-l2-{direction}-{averaging_str}_averaging.csv"
+    #all_file = f"{base_name}-all-l2-{direction}-{averaging_str}_averaging.csv"
 
     # -------- LOAD DATA ----------
     step_data = None
@@ -274,7 +274,7 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
     if step and ept and shift_step_data:
 
         if auto_shift:
-            step_shift_factor = runn.calculate_shift_factor(step_data, ept_data, sigma, rel_err, frac_nan_threshold, fit_to)
+            step_shift_factor = runn.calculate_shift_factor(step_data, ept_data, sigma, rel_err, frac_nan_threshold, fit_to, species='e')
         else:
             step_shift_factor = shift_factor
 
@@ -286,6 +286,24 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
             if col in step_data.columns:  # safer
                 step_data[col] /= step_shift_factor
     
+    
+    # ------- VARIANT TAG -------
+    # Everything that changes the fitted data goes into ALL file names
+    # (CSVs, plot, intermediate files), so runs with different settings
+    # never overwrite each other.
+    variant = ""
+    if ion_correction and ept:              # ion correction only affects EPT
+        variant += "-ion_corr"
+    if bg_subtraction:
+        variant += "-bg_sub"
+    if ignore_bg:
+        variant += "-ignore_bg"
+    if shift_step_data:       # only if STEP was really shifted
+        variant += (("-auto-step-shift_" if auto_shift else "-step-shift_")
+                    + str(np.round(step_shift_factor, 2)).replace('.', '_'))
+
+    all_file = f"{base_name}-all-l2-{direction}-{averaging_str}_averaging{pix}{variant}.csv"
+
     # ----- DATA ------
     # Build data list 
     for dataset in [step_data, ept_data, het_data]:
@@ -570,14 +588,15 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
         """Helper to standardize file naming."""
         return (
             f"{path}{folder_time}-{suffix}_{fit_type}-{fit_to}-{which_fit}"
-            f"-l2-{averaging_str}_averaging-{direction}{pix}"
+            f"-l2-{averaging_str}_averaging-{direction}{pix}{variant}"
         )
 
-    pickle_path = build_path("pickle") + ".p" if save_pickle else None
-    fit_var_path = build_path("fit-result-variables") + ".csv" if save_fit_variables else None
-
+    pickle_path = build_path("pickle") + ".p" if (save_pickle and make_fit) else None
+    fit_var_path = build_path("fit-result-variables") + ".csv" if (save_fit_variables and make_fit) else None
+    fit_var_raw_path = build_path("fit-result-variables-raw") + ".csv" if (save_fit_variables and make_fit) else None
 
     fitrun_path = None
+    qf_path = None
     if save_fitrun:
         fitrun_path = build_path("all-fit-variables") + ".csv"
 
@@ -624,7 +643,7 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
             bg_subtraction=bg_subtraction,
             ignore_bg=ignore_bg,
         )
-
+        
         # save quality factors separately
         qf_path = build_path("quality-factor") + ".csv"
 
@@ -677,7 +696,7 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
         which_fit='single' if fit_type == 'het' else which_fit, g1_guess=g1_guess, g2_guess=g2_guess, g3_guess=g3_guess,
         alpha_guess=alpha_guess, beta_guess=beta_guess, break_low_guess=break_guess_low, break_high_guess=break_guess_high,
         cut_guess=cut_guess, I0_guess=I0_guess, E_0 = E_0, exponent_guess=exponent_guess, use_random=use_random, iterations=iterations,
-        path=pickle_path, path2=fit_var_path, detailed_legend=legend_details, criterion = criterion)
+        path=pickle_path, path2=fit_var_path, path3=fit_var_raw_path, detailed_legend=legend_details, criterion = criterion)
 
     # ------- PLOTTING DATA ------
     def plot_errorbar(x, y, yerr, xerr, **kwargs):
@@ -909,11 +928,6 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
         os.makedirs(plot_path, exist_ok=True)
 
     
-    shift_string = ''
-    if shift_step_data:
-        shift_string = ('-auto-step-shift_' if auto_shift else '-step-shift_') + \
-                    str(np.round(step_shift_factor, 2)).replace('.', '_')
-
 
     def savefig_safe(filename):
         if legend is not None:
@@ -922,25 +936,20 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
             plt.savefig(filename, dpi=300)
 
     if save_fig:
-        base = f"{plot_path}electrons-{date_string}-{averaging}"
+        base = f"{plot_path}electrons-{folder_time}-{averaging_str}_averaging-{direction}"
 
         if make_fit:
-            suffix = f"-{direction}-{which_fit}-{fit_type}-{fit_to}"
-
-            if ion_correction:
-                suffix += "-ion_corr"
-            if bg_subtraction:
-                suffix += "-bg_sub"
-
-            savefig_safe(base + suffix + pix + shift_string)
-
+            savefig_safe(f"{base}-{which_fit}-{fit_type}-{fit_to}{pix}{variant}")
         else:
             combo = '_'.join([k for k, v in {'step': step, 'ept': ept, 'het': het}.items() if v])
-            savefig_safe(base + f"-no_fit-{combo}" + pix + shift_string)
-
+            savefig_safe(f"{base}-no_fit-{combo}{pix}{variant}")
 
 
     plt.show()
 
 
-    return f, ax, fit
+    output_files = dict(fit_var=fit_var_path, fit_var_raw=fit_var_raw_path,
+                        fitrun=fitrun_path, quality_factor=qf_path,
+                        pickle=pickle_path)
+
+    return f, ax, fit, output_files

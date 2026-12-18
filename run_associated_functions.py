@@ -190,7 +190,7 @@ def calculate_shift_factor(step_data, ept_data, sigma, rel_err, frac_nan_thresho
         rel_err (float): Relative error threshold.
         frac_nan_threshold (float): NaN filtering threshold.
         fit_to (str): Flux column suffix (e.g., 'peak', 'avg').
-
+        species (str): 'e' or 'p'
     Returns:
         float: Shift factor (STEP / EPT), or 1 if calculation is not possible.
     """

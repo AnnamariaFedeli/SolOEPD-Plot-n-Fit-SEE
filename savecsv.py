@@ -83,7 +83,8 @@ def save_info_plot(
 
     df.to_csv(path, sep=";")
 
-    return df     
+    return df   
+  
 def save_info_fit(
     path,
     date_string,
@@ -124,6 +125,7 @@ def save_info_fit(
     criterion,
     channels_to_exclude=None,
     ion_correction=None,
+    bg_subtraction = None,
     ignore_bg=None,
 ):
     """Save fitting configuration and parameters to a CSV file.
@@ -177,6 +179,7 @@ def save_info_fit(
             or None. Stored as a comma-separated string.
         ion_correction: Whether the EPT ion contamination correction
             is applied.
+        bg_subtraction: whether bg subtraction is applied
         ignore_bg: Whether the sigma and relative error thresholds are
             ignored.
 
@@ -199,6 +202,7 @@ def save_info_fit(
             "Channels excluded": (None if channels_to_exclude is None
                                   else ", ".join(map(str, channels_to_exclude))),
             "Ion correction": ion_correction,
+            "Background subtraction": bg_subtraction,
             "Ignore background": ignore_bg,
             "Shift STEP data": shift_factor,
             "Type of fit": fit_type,

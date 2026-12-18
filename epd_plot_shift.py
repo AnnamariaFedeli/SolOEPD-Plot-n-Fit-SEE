@@ -872,6 +872,13 @@ def extract_particle_data(df_electrons_or_protons, df_energies, plotstart, plote
 
             df_particle_uncertainties = (df_particle_uncertainties.resample(averaging).apply(average_flux_error))
 
+            # The proton data for the ion correction must be averaged in the
+            # same way, otherwise row tt of electrons and protons refers to
+            # different times.
+            if instrument == 'ept' and species == 'electron' and ion_conta_corr:
+                df_proton_fluxes = df_proton_fluxes.resample(averaging).mean()
+                df_proton_uncertainties = df_proton_uncertainties.resample(averaging).apply(average_flux_error)
+
         # For STEP, resampling is done independently
         # The STEP dataframe is already constructed channel by channel
 
@@ -879,6 +886,11 @@ def extract_particle_data(df_electrons_or_protons, df_energies, plotstart, plote
     # -----------------------------------------
 
     if (species == 'electron' and instrument == 'ept' and ion_conta_corr):
+        
+        if not df_particle_fluxes.index.equals(df_proton_fluxes.index):
+            raise ValueError("Electron and proton time stamps differ; "
+                             "the ion correction would mix different times.")
+
 
         ion_cont_corr_matrix = np.loadtxt('EPT_ion_contamination_flux_paco.dat')
 
@@ -1922,7 +1934,7 @@ def plot_spectrum_peak(args,species, bg_subtraction=True, savefig=False, path=''
 
     title_string = (f"{instrument.upper()}, {data_type.upper()}, {date_string}")
 
-    filename = (f"{species}_spectrum-{file_date}-{instrument.upper()}{viewing}-{data_type.upper()}")
+    filename = (f"{species}_spectrum_peak-{file_date}-{instrument.upper()}{viewing}-{data_type.upper()}")
 
     # Add averaging information.
     if df_info['Averaging'][0] == 'Mean':
@@ -2118,7 +2130,7 @@ frac_nan_threshold=0.4, rel_err_threshold=0.5, direction=None, centre_pix=False,
 
     title_string = (f"{instrument.upper()}, {data_type.upper()}, {date_string}")
 
-    filename = (f"{species}_spectrum-{file_date}-{instrument.upper()}{viewing}-{data_type.upper()}")
+    filename = (f"{species}_spectrum_average-{file_date}-{instrument.upper()}{viewing}-{data_type.upper()}")
 
     # Add averaging information.
     if df_info['Averaging'][0] == 'Mean':
