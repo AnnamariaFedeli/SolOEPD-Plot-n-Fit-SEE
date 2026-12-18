@@ -84,7 +84,6 @@ def save_info_plot(
     df.to_csv(path, sep=";")
 
     return df     
-
 def save_info_fit(
     path,
     date_string,
@@ -107,17 +106,25 @@ def save_info_fit(
     e_max,
     g1_guess,
     g2_guess,
+    g3_guess,
     I0_guess,
     E_0,
     alpha_guess,
+    beta_guess,
     break_guess,
+    break_guess_high,
     cut_guess,
+    exponent_guess,
     use_random,
     iterations,
     quality_factor_step,
     quality_factor_ept,
     quality_factor_het,
     centre_pixels,
+    criterion,
+    channels_to_exclude=None,
+    ion_correction=None,
+    ignore_bg=None,
 ):
     """Save fitting configuration and parameters to a CSV file.
 
@@ -125,34 +132,53 @@ def save_info_fit(
         path: Output path for the CSV file.
         date_string: Date associated with the fit.
         averaging: Averaging interval.
-        direction: Data direction.
+        direction: Viewing direction ('sun', 'asun', 'north', 'south').
         data_product: Data product/type used for the fit.
         dist: Spacecraft distance, in AU.
         step: Whether STEP data are used.
         ept: Whether EPT data are used.
         het: Whether HET data are used.
-        sigma: Sigma value used in the analysis.
-        rel_err: Relative error used in the analysis.
+        sigma: Sigma threshold for the background.
+        rel_err: Relative uncertainty threshold.
         frac_nan_threshold: Maximum allowed fraction of NaN values.
         leave_out_1st_het_chan: Whether the first HET channel is excluded.
-        shift_factor: Shift applied to STEP data.
-        fit_type: Type of fit.
-        fit_to: Data/model component being fitted.
-        which_fit: Specific fit selection.
-        e_min: Minimum energy used for the fit.
-        e_max: Maximum energy used for the fit.
+        shift_factor: Shift factor applied to STEP data.
+        fit_type: Instrument combination that is fitted
+            ('step', 'ept', 'het', 'step_ept', 'ept_het', 'step_ept_het').
+        fit_to: Spectrum that is fitted ('peak' or 'average').
+        which_fit: Requested fit mode (e.g. 'single', 'double', 'cut',
+            'double_cut', 'triple', 'best', 'best_sd', 'best_cd').
+        e_min: Minimum energy used for the fit, in MeV.
+        e_max: Maximum energy used for the fit, in MeV.
         g1_guess: Initial guess for gamma 1.
         g2_guess: Initial guess for gamma 2.
-        I0_guess: Initial guess for I_0.
-        alpha_guess: Initial guess for alpha.
-        break_guess: Initial guess for the break energy, in MeV.
-        cut_guess: Initial guess for the cutoff point, in MeV.
-        use_random: Whether random initial values are used.
-        iterations: Number of fitting iterations.
-        quality_factor_step: Quality factor for STEP.
-        quality_factor_ept: Quality factor for EPT.
-        quality_factor_het: Quality factor for HET.
-        centre_pixels: Centre pixel configuration.
+        g3_guess: Initial guess for gamma 3 (triple power law).
+        I0_guess: Initial guess for I_0 (None = estimated from the data).
+        E_0: Normalisation energy of I_0, in MeV.
+        alpha_guess: Initial guess for the smoothness parameter alpha
+            (break 1).
+        beta_guess: Initial guess for the smoothness parameter beta
+            (break 2, triple power law).
+        break_guess: Initial guess for the (low) break energy, in MeV.
+            Break 1 of the triple power law.
+        break_guess_high: Initial guess for the high break energy, in MeV.
+            Break 2 of the triple power law.
+        cut_guess: Initial guess for the cutoff energy, in MeV.
+        exponent_guess: Initial guess for the exponent of the cutoff.
+        use_random: Whether random starting points are used.
+        iterations: Number of additional random starting points.
+        quality_factor_step: Average quality factor for STEP.
+        quality_factor_ept: Average quality factor for EPT.
+        quality_factor_het: Average quality factor for HET.
+        centre_pixels: Whether only the centre pixels are used.
+        criterion: Model selection criterion in "best" modes
+            ('bic', 'aic', 'aicc' or 'redchi').
+        channels_to_exclude: Channels excluded from the fit by hand,
+            or None. Stored as a comma-separated string.
+        ion_correction: Whether the EPT ion contamination correction
+            is applied.
+        ignore_bg: Whether the sigma and relative error thresholds are
+            ignored.
 
     Returns:
         The DataFrame containing the saved fitting information.
@@ -170,19 +196,28 @@ def save_info_fit(
             "Relative error": rel_err,
             "Fraction of nan": frac_nan_threshold,
             "Leave first HET channel out": leave_out_1st_het_chan,
+            "Channels excluded": (None if channels_to_exclude is None
+                                  else ", ".join(map(str, channels_to_exclude))),
+            "Ion correction": ion_correction,
+            "Ignore background": ignore_bg,
             "Shift STEP data": shift_factor,
             "Type of fit": fit_type,
             "Fit to": fit_to,
             "Which fit": which_fit,
+            "Selection criterion": criterion,
             "Min energy": e_min,
             "Max energy": e_max,
             "Gamma1 guess": g1_guess,
             "Gamma2 guess": g2_guess,
+            "Gamma3 guess": g3_guess,
             "I_0 guess": I0_guess,
             "E_0": E_0,
             "Alpha guess": alpha_guess,
+            "Beta guess": beta_guess,
             "Break guess [MeV]": break_guess,
+            "Break high guess [MeV]": break_guess_high,
             "Cutoff point guess [MeV]": cut_guess,
+            "Exponent guess": exponent_guess,
             "Use random": use_random,
             "Iterations": iterations,
             "Quality factor average STEP": quality_factor_step,

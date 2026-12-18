@@ -36,7 +36,7 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
     channels_to_exclude=None, sigma=3, rel_err=0.5,
     frac_nan_threshold=0.9, fit_to='peak', e_min=None,
     e_max=None, g1_guess=-1.9, g2_guess=-2.5, g3_guess=-4,
-    I0_guess=1000, E_0 = 0.1, alpha_guess=10, beta_guess=10, 
+    I0_guess=None, E_0 = 0.1, alpha_guess=10, beta_guess=10, 
     break_guess_low=0.6, break_guess_high=1.2,
     cut_guess=1.2, exponent_guess=2, use_random=True,
     iterations=20, leave_out_1st_het_chan=True,
@@ -48,7 +48,7 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
     fit_to_separate_folder=False, centre_pix=False, quality_factor=None,
     fsize=12, legend_outside=False, no_legend=False,
     do_not_plot_bad_channels=False, title_of_plot=None,
-    make_the_fit=True):
+    make_the_fit=True, criterion = 'bic'):
     """
     Main driver function for loading data, performing spectral fits, and saving results.
 
@@ -103,7 +103,7 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
         Power-law slopes (ordered g1 > g2 > g3).
 
     I0_guess : float
-        Intensity normalization at 0.1 MeV.
+        Intensity normalisation at E_0. None = estimated from the data
     
     E_0 : float
         The energy (in MeV) that corresponds to intensity at I_0. Defaults to E_0=0.1 (MeV).
@@ -581,18 +581,49 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
     if save_fitrun:
         fitrun_path = build_path("all-fit-variables") + ".csv"
 
-        save.save_info_fit(fitrun_path,
-            date_string, averaging, direction, data_product, dist,
-            step, ept, het,
-            sigma, rel_err, frac_nan_threshold,
-            leave_out_1st_het_chan, step_shift_factor,
-            fit_type, fit_to, which_fit,
-            min_energy, max_energy,
-            g1_guess, g2_guess, I0_guess, E_0,
-            alpha_guess, break_guess_low, cut_guess,
-            use_random, iterations,
-            qf_step_av, qf_ept_av, qf_het_av,
-            centre_pix)
+        save.save_info_fit(
+            fitrun_path,
+            date_string=date_string,
+            averaging=averaging,
+            direction=direction,
+            data_product=data_product,
+            dist=dist,
+            step=step,
+            ept=ept,
+            het=het,
+            sigma=sigma,
+            rel_err=rel_err,
+            frac_nan_threshold=frac_nan_threshold,
+            leave_out_1st_het_chan=leave_out_1st_het_chan,
+            shift_factor=step_shift_factor,
+            fit_type=fit_type,
+            fit_to=fit_to,
+            which_fit=which_fit,
+            e_min=min_energy,
+            e_max=max_energy,
+            g1_guess=g1_guess,
+            g2_guess=g2_guess,
+            g3_guess=g3_guess,
+            I0_guess=I0_guess,
+            E_0=E_0,
+            alpha_guess=alpha_guess,
+            beta_guess=beta_guess,
+            break_guess=break_guess_low,
+            break_guess_high=break_guess_high,
+            cut_guess=cut_guess,
+            exponent_guess=exponent_guess,
+            use_random=use_random,
+            iterations=iterations,
+            quality_factor_step=qf_step_av,
+            quality_factor_ept=qf_ept_av,
+            quality_factor_het=qf_het_av,
+            centre_pixels=centre_pix,
+            criterion=criterion,
+            channels_to_exclude=channels_to_exclude,
+            ion_correction=ion_correction,
+            bg_subtraction=bg_subtraction,
+            ignore_bg=ignore_bg,
+        )
 
         # save quality factors separately
         qf_path = build_path("quality-factor") + ".csv"
@@ -607,7 +638,9 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
 
     # distance  = ''
     distance = f' (R={dist} au)'
-
+    fit = None
+    plot_title = f'Solar Orbiter {distance}'
+    
     # Legend info
     if legend_details:
         ax.plot([], [], ' ', label=f"Ion corr {'on' if ion_correction else 'off'}")
@@ -628,6 +661,9 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
 
         if fit_type not in fit_map:
             raise ValueError(f"Unknown fit_type: {fit_type}")
+        if fit_map.get(fit_type) is None:
+            raise ValueError(f"fit_type '{fit_type}' needs instruments that are "
+                             f"not enabled (step={step}, ept={ept}, het={het}).")
 
         energy, flux, energy_err_local, flux_err_local, label = fit_map[fit_type]
         plot_title = f'Solar Orbiter {distance} {label}'
@@ -641,7 +677,7 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
         which_fit='single' if fit_type == 'het' else which_fit, g1_guess=g1_guess, g2_guess=g2_guess, g3_guess=g3_guess,
         alpha_guess=alpha_guess, beta_guess=beta_guess, break_low_guess=break_guess_low, break_high_guess=break_guess_high,
         cut_guess=cut_guess, I0_guess=I0_guess, E_0 = E_0, exponent_guess=exponent_guess, use_random=use_random, iterations=iterations,
-        path=pickle_path, path2=fit_var_path, detailed_legend=legend_details)
+        path=pickle_path, path2=fit_var_path, detailed_legend=legend_details, criterion = criterion)
 
     # ------- PLOTTING DATA ------
     def plot_errorbar(x, y, yerr, xerr, **kwargs):
@@ -722,25 +758,12 @@ def FIT_DATA(path, date, averaging, fit_type, step=True,
 
     # ------- AXIS - LABELS - LEGEND -------
 
-    step_energy_range = [0.004323343613, 0.07803193193]
-    ept_energy_range = [0.033263147, 0.454303]
-    het_energy_range = [0.6859485403, 10.62300288]
-
-    if step and het:
-        e_range_min = step_energy_range[0]
-        e_range_max = het_energy_range[1]
-    elif (not step) and ept and het:
-        e_range_min = ept_energy_range[0]
-        e_range_max = het_energy_range[1]
-    elif (not step) and (not het) and ept:
-        e_range_min = ept_energy_range[0]
-        e_range_max = ept_energy_range[1]
-    elif (not ept) and (not het) and step:
-        e_range_min = step_energy_range[0]
-        e_range_max = step_energy_range[1]
-    elif (not step) and (not ept) and het:
-        e_range_min = het_energy_range[0]
-        e_range_max = het_energy_range[1]
+    ranges = {'step': [0.004323343613, 0.07803193193],
+              'ept':  [0.033263147, 0.454303],
+              'het':  [0.6859485403, 10.62300288]}
+    used = [ranges[k] for k, v in {'step': step, 'ept': ept, 'het': het}.items() if v]
+    e_range_min = min(r[0] for r in used)
+    e_range_max = max(r[1] for r in used)
 
     #if do_not_plot_bad_channels:
     #    e_range_max = spec_energy[-1]
